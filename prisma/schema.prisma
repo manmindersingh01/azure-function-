@@ -1,0 +1,185 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                     Int                  @id @default(autoincrement())
+  clerkId                String               @unique(map: "users_clerk_id_unique") @map("clerk_id") @db.VarChar(255)
+  email                  String               @unique(map: "users_email_unique") @db.VarChar(255)
+  name                   String               @db.VarChar(255)
+  phoneNumber            String?              @map("phone_number") @db.VarChar(20)
+  profileImage           String?              @map("profile_image")
+  plan                   String               @default("free") @db.VarChar(50)
+  isActive               Boolean              @default(true) @map("is_active")
+  lastLoginAt            DateTime?            @map("last_login_at") @db.Timestamp(6)
+  createdAt              DateTime             @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt              DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  githubAccessToken      String?              @map("github-token") @db.VarChar
+  githubAvatar           String?              @map("avtar-github") @db.VarChar
+  githubUsername         String?              @map("github-username") @db.VarChar
+  current_credits_signup Int                  @default(0)
+  current_credits_daily  Int                  @default(0)
+  current_credits_custom Int                  @default(0)
+  totalCreditsUsed       Int                  @default(0) @map("total_credits_used")
+  lastCreditsReset       DateTime             @default(now()) @map("last_credits_reset") @db.Date
+  conversations          Conversation[]
+  credits_buckets        credits_buckets[]
+  creditsTransactions    CreditsTransaction[]
+  projects               Project[]
+  soft_transactions      soft_transactions[]
+
+  @@map("users")
+}
+
+model CreditsConfig {
+  id                   Int      @id @default(autoincrement())
+  signupCredits        Int      @default(100) @map("signup_credits")
+  dailyCreditsEnabled  Boolean  @default(true) @map("daily_credits_enabled")
+  dailyCreditsAmount   Int      @default(20) @map("daily_credits_amount")
+  generationCost       Int      @default(10) @map("generation_cost")
+  modificationCost     Int      @default(5) @map("modification_cost")
+  isActiveDailyCredits Boolean  @default(true) @map("is_active")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  @@map("credits_config")
+}
+
+model CreditsTransaction {
+  id              Int      @id @default(autoincrement())
+  userId          Int      @map("user_id")
+  transactionType String   @map("transaction_type") @db.VarChar(20)
+  amount          Int
+  balanceAfter    Int      @map("balance_after")
+  projectId       Int?     @map("project_id")
+  metadata        Json?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  project         Project? @relation(fields: [projectId], references: [id], onUpdate: NoAction, map: "credits_transactions_project_id_projects_id_fk")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "credits_transactions_user_id_users_id_fk")
+
+  @@map("credits_transactions")
+}
+
+model Project {
+  id                   Int                   @id @default(autoincrement())
+  userId               Int                   @map("user_id")
+  name                 String                @db.VarChar(255)
+  description          String?
+  status               String                @default("design_conversation") @db.VarChar(50)
+  projectType          String?               @default("frontend") @map("project_type") @db.VarChar(100)
+  generatedCode        Json?                 @map("generated_code")
+  deploymentUrl        String?               @map("deployment_url")
+  downloadUrl          String?               @map("download_url")
+  zipUrl               String?               @map("zip_url")
+  buildId              String?               @map("build_id")
+  scope                String?
+  aneonkey             String?               @map("aneon_key") @db.VarChar
+  supabaseurl          String?               @map("supabase_url") @db.VarChar
+  lastSessionId        String?               @map("last_session_id")
+  conversationTitle    String?               @default("Project Chat") @map("conversation_title") @db.VarChar(255)
+  lastMessageAt        DateTime?             @map("last_message_at") @db.Timestamp(6)
+  messageCount         Int?                  @default(0) @map("message_count")
+  framework            String?               @default("react") @db.VarChar(50)
+  template             String?               @default("vite-react-ts") @db.VarChar(100)
+  isPublic             Boolean?              @default(false) @map("is_public")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  github_repo_url      String?               @db.VarChar
+  containerDeployments ContainerDeployment[]
+  conversation         Conversation?
+  creditsTransactions  CreditsTransaction[]
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "projects_user_id_users_id_fk")
+
+  @@map("projects")
+}
+
+model Conversation {
+  id                Int                   @id @default(autoincrement())
+  projectId         Int                   @unique(map: "conversations_project_id_unique") @map("project_id")
+  userId            Int                   @map("user_id")
+  currentStep       String?               @default("analysis") @map("current_step") @db.VarChar(50)
+  designChoices     Json?                 @map("design_choices")
+  generatedFiles    Json?                 @map("generated_files")
+  llmProvider       String?               @default("claude") @map("llm_provider") @db.VarChar(20)
+  llmModel          String?               @default("claude-sonnet-4-20250514") @map("llm_model") @db.VarChar(50)
+  totalInputTokens  Int?                  @default(0) @map("total_input_tokens")
+  totalOutputTokens Int?                  @default(0) @map("total_output_tokens")
+  sessionId         String?               @map("session_id")
+  isActive          Boolean?              @default(true) @map("is_active")
+  lastActivity      DateTime?             @default(now()) @map("last_activity") @db.Timestamp(6)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt         DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  messages          ConversationMessage[]
+  project           Project               @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "conversations_project_id_projects_id_fk")
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "conversations_user_id_users_id_fk")
+
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id               Int          @id @default(autoincrement())
+  conversationId   Int          @map("conversation_id")
+  userMessage      String?      @map("user_message")
+  agentResponse    String?      @map("agent_response")
+  messageType      String       @default("user") @map("message_type") @db.VarChar(20)
+  functionCalled   String?      @map("function_called") @db.VarChar(100)
+  metadata         Json?
+  llmProvider      String?      @map("llm_provider") @db.VarChar(20)
+  llmModel         String?      @map("llm_model") @db.VarChar(50)
+  inputTokens      Int?         @map("input_tokens")
+  outputTokens     Int?         @map("output_tokens")
+  processingTimeMs Int?         @map("processing_time_ms")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamp(6)
+  conversation     Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "conversation_messages_conversation_id_conversations_id_fk")
+
+  @@map("conversation_messages")
+}
+
+model ContainerDeployment {
+  id             Int      @id @default(autoincrement())
+  projectId      Int      @map("project_id")
+  containerName  String   @map("container_name") @db.VarChar(255)
+  storageName    String   @map("storage_name") @db.VarChar(255)
+  isOpen         Boolean  @default(false) @map("is_open")
+  buildServerUrl String?  @map("build_server_url")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "container_deployments_project_id_projects_id_fk")
+
+  @@map("container_deployments")
+}
+
+model credits_buckets {
+  id               Int       @id @default(autoincrement())
+  user_id          Int
+  credit_type      String    @db.VarChar(20)
+  amount           Int
+  remaining_amount Int
+  expires_at       DateTime? @db.Timestamp(6)
+  is_expired       Boolean   @default(false)
+  reason           String?   @db.VarChar(255)
+  created_at       DateTime  @default(now()) @db.Timestamp(6)
+  updated_at       DateTime  @default(now()) @db.Timestamp(6)
+  users            User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "credits_buckets_user_id_users_id_fk")
+}
+
+model soft_transactions {
+  id                Int       @id @default(autoincrement())
+  user_id           Int
+  operation_type    String    @db.VarChar(50)
+  operation_id      String    @db.VarChar(255)
+  credits_deducted  Int
+  deduction_details Json
+  status            String    @default("pending") @db.VarChar(20)
+  created_at        DateTime  @default(now()) @db.Timestamp(6)
+  completed_at      DateTime? @db.Timestamp(6)
+  refunded_at       DateTime? @db.Timestamp(6)
+  metadata          Json?
+  users             User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "soft_transactions_user_id_users_id_fk")
+}
